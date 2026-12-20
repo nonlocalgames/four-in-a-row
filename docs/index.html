@@ -1,1 +1,1001 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#060e1a">
+  <meta name="description" content="FOUR IN A ROW — a local two-player Connect Four game.">
+  <title>FOUR IN A ROW</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #edf4ff;
+      --muted: #8fa4c0;
+      --red: #ff4d5f;
+      --yellow: #ffd23f;
+      --gold: #ffc94a;
+      --cell: 56px;
+      --pad: 10px;
+      --gap: 6px;
+    }
 
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      animation: none !important;
+      transition: none !important;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at 10% 4%, rgba(47, 112, 224, 0.25), transparent 36%),
+        radial-gradient(circle at 92% 96%, rgba(234, 179, 8, 0.13), transparent 42%),
+        linear-gradient(155deg, #0a1729 0%, #050b15 52%, #081425 100%);
+      color: var(--ink);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+      text-rendering: optimizeLegibility;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.34;
+      background:
+        linear-gradient(rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+      background-size: 34px 34px;
+      mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+      -webkit-mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(6px, 1.4vmin, 18px);
+      padding-top: calc(clamp(8px, 1.8vmin, 20px) + env(safe-area-inset-top));
+      padding-right: calc(clamp(10px, 2vmin, 28px) + env(safe-area-inset-right));
+      padding-bottom: calc(clamp(8px, 1.8vmin, 20px) + env(safe-area-inset-bottom));
+      padding-left: calc(clamp(10px, 2vmin, 28px) + env(safe-area-inset-left));
+    }
+
+    .hud {
+      flex: 0 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: clamp(8px, 1.8vmin, 26px);
+      min-height: 0;
+    }
+
+    .brand {
+      min-width: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      overflow: hidden;
+      color: #f5f9ff;
+      font-size: clamp(0.82rem, 2.4vmin, 1.5rem);
+      font-weight: 800;
+      line-height: 1.05;
+      letter-spacing: 0.11em;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .brand p {
+      display: none;
+      margin: 0.34em 0 0;
+      color: var(--muted);
+      font-size: clamp(0.52rem, 1.1vmin, 0.68rem);
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      line-height: 1;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: clamp(7px, 1.25vmin, 12px);
+      min-width: 0;
+      padding: clamp(6px, 1.15vmin, 11px) clamp(9px, 1.7vmin, 18px);
+      border: 1px solid rgba(148, 163, 184, 0.17);
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(22, 42, 69, 0.9), rgba(9, 22, 40, 0.9));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.055),
+        0 8px 26px rgba(0, 0, 0, 0.2);
+    }
+
+    .turn-dot {
+      flex: 0 0 auto;
+      width: clamp(8px, 1.35vmin, 12px);
+      height: clamp(8px, 1.35vmin, 12px);
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 0 3px rgba(255, 77, 95, 0.15), 0 0 12px rgba(255, 77, 95, 0.45);
+    }
+
+    .status[data-turn="yellow"] .turn-dot {
+      background: var(--yellow);
+      box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.15), 0 0 12px rgba(255, 210, 63, 0.42);
+    }
+
+    .status[data-turn="draw"] .turn-dot {
+      background: #a7b6ca;
+      box-shadow: 0 0 0 3px rgba(167, 182, 202, 0.13);
+    }
+
+    .status-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 0.16em;
+      min-width: 0;
+      line-height: 1.12;
+    }
+
+    .status-line {
+      overflow: hidden;
+      color: #f3f7fd;
+      font-size: clamp(0.66rem, 1.5vmin, 0.88rem);
+      font-weight: 750;
+      letter-spacing: 0.025em;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .status[data-turn="red"][data-over="true"] .status-line {
+      color: #ffadb5;
+    }
+
+    .status[data-turn="yellow"][data-over="true"] .status-line {
+      color: #ffe58a;
+    }
+
+    .hint {
+      overflow: hidden;
+      color: var(--muted);
+      font-size: clamp(0.52rem, 1.08vmin, 0.67rem);
+      font-weight: 500;
+      letter-spacing: 0.015em;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .hint.error {
+      color: #fca5a5;
+    }
+
+    .reset {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45em;
+      padding: clamp(7px, 1.3vmin, 12px) clamp(12px, 2vmin, 20px);
+      border: 1px solid rgba(255, 201, 74, 0.4);
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255, 201, 74, 0.18), rgba(255, 201, 74, 0.075));
+      color: #ffe4a6;
+      font: inherit;
+      font-size: clamp(0.66rem, 1.4vmin, 0.84rem);
+      font-weight: 750;
+      letter-spacing: 0.025em;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      touch-action: manipulation;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    }
+
+    .reset:hover {
+      border-color: rgba(255, 214, 117, 0.72);
+      background: linear-gradient(180deg, rgba(255, 201, 74, 0.27), rgba(255, 201, 74, 0.12));
+      color: #fff3cd;
+    }
+
+    .reset:active {
+      filter: brightness(0.88);
+    }
+
+    .reset:focus-visible {
+      outline: 2px solid #fff3cd;
+      outline-offset: 3px;
+    }
+
+    .reset-icon {
+      font-size: 1.12em;
+      line-height: 0.8;
+    }
+
+    .stage {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .stage::before {
+      content: "";
+      position: absolute;
+      width: min(88%, 1100px);
+      height: min(88%, 900px);
+      border-radius: 50%;
+      pointer-events: none;
+      background: radial-gradient(ellipse at center, rgba(45, 108, 210, 0.11), transparent 68%);
+    }
+
+    .board {
+      position: relative;
+      z-index: 1;
+      flex: 0 0 auto;
+      display: grid;
+      padding: var(--pad);
+      gap: var(--gap);
+      border-radius: clamp(14px, 2.6vmin, 32px);
+      background:
+        radial-gradient(circle at 16% 0%, rgba(147, 197, 253, 0.22), transparent 36%),
+        linear-gradient(145deg, #215692 0%, #164476 42%, #0e2c53 100%);
+      box-shadow:
+        inset 0 0 0 1px rgba(191, 219, 254, 0.2),
+        inset 0 2px 0 rgba(255, 255, 255, 0.09),
+        inset 0 -4px 12px rgba(0, 0, 0, 0.3),
+        0 2px 3px rgba(0, 0, 0, 0.25),
+        0 24px 70px rgba(0, 0, 0, 0.42);
+      touch-action: manipulation;
+    }
+
+    .cell {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      outline: none;
+      appearance: none;
+      background: radial-gradient(circle at 50% 43%, #020a14 0 52%, #061426 72%, #0d2846 100%);
+      box-shadow:
+        inset 0 0.11em 0.22em rgba(0, 0, 0, 0.82),
+        inset 0 -0.055em 0.11em rgba(255, 255, 255, 0.08),
+        0 0.022em 0.035em rgba(255, 255, 255, 0.055);
+      color: #fffbea;
+      font-family: inherit;
+      font-size: var(--cell);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .cell.lane {
+      background: radial-gradient(circle at 50% 43%, #04111f 0 52%, #0a203a 72%, #1a4678 100%);
+      box-shadow:
+        inset 0 0.11em 0.22em rgba(0, 0, 0, 0.82),
+        inset 0 -0.055em 0.11em rgba(255, 255, 255, 0.11),
+        0 0 0 0.022em rgba(191, 219, 254, 0.28);
+    }
+
+    .cell:focus-visible {
+      outline: 0.045em solid #f3f8ff;
+      outline-offset: 0.035em;
+      z-index: 2;
+    }
+
+    .board[data-over="true"] .cell {
+      cursor: default;
+    }
+
+    .disc {
+      position: relative;
+      display: block;
+      width: 82%;
+      height: 82%;
+      border-radius: 50%;
+      opacity: 0;
+      pointer-events: none;
+      box-shadow:
+        inset 0 0.055em 0.085em rgba(255, 255, 255, 0.35),
+        inset 0 -0.065em 0.12em rgba(0, 0, 0, 0.34),
+        0 0.055em 0.09em rgba(0, 0, 0, 0.56);
+    }
+
+    .disc::before {
+      content: "";
+      position: absolute;
+      inset: 9%;
+      border: 0.022em solid rgba(255, 255, 255, 0.15);
+      border-radius: 50%;
+      box-shadow: inset 0 0.035em 0.05em rgba(255, 255, 255, 0.08);
+    }
+
+    .cell.red .disc {
+      opacity: 1;
+      background: radial-gradient(circle at 34% 27%, #ffc2c8 0 4%, #ff6b77 25%, #e42047 64%, #951333 100%);
+    }
+
+    .cell.yellow .disc {
+      opacity: 1;
+      background: radial-gradient(circle at 34% 27%, #fffbd9 0 4%, #ffe36a 25%, #f5b800 64%, #a86108 100%);
+    }
+
+    .cell.preview .disc {
+      opacity: 0.34;
+    }
+
+    .cell.preview[data-preview="red"] .disc {
+      background: radial-gradient(circle at 34% 27%, #ffc2c8 0 4%, #ff6b77 25%, #e42047 64%, #951333 100%);
+    }
+
+    .cell.preview[data-preview="yellow"] .disc {
+      background: radial-gradient(circle at 34% 27%, #fffbd9 0 4%, #ffe36a 25%, #f5b800 64%, #a86108 100%);
+    }
+
+    .cell.win .disc {
+      opacity: 1;
+      box-shadow:
+        inset 0 0.055em 0.085em rgba(255, 255, 255, 0.35),
+        0 0 0 0.028em #fff9df,
+        0 0 0 0.07em #f6c84c,
+        0 0 0.23em rgba(255, 201, 74, 0.74),
+        0 0.055em 0.09em rgba(0, 0, 0, 0.5);
+    }
+
+    .cell.win::after {
+      content: "\2713";
+      position: absolute;
+      top: 5%;
+      right: 5%;
+      z-index: 3;
+      display: grid;
+      place-items: center;
+      width: 25%;
+      height: 25%;
+      border-radius: 50%;
+      background: #fffbea;
+      color: #12243b;
+      font-size: 0.145em;
+      font-weight: 950;
+      line-height: 1;
+      box-shadow: 0 0.025em 0.07em rgba(0, 0, 0, 0.6);
+    }
+
+    @media (min-width: 900px) {
+      .brand p {
+        display: block;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .brand p {
+        display: none;
+      }
+
+      .hint {
+        font-size: clamp(0.5rem, 2.55vmin, 0.62rem);
+      }
+    }
+
+    @media (max-width: 460px) and (orientation: portrait) {
+      .hud {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+          "brand reset"
+          "status status";
+        gap: 6px 10px;
+      }
+
+      .brand {
+        grid-area: brand;
+      }
+
+      .status {
+        grid-area: status;
+        width: 100%;
+      }
+
+      .reset {
+        grid-area: reset;
+      }
+
+      .brand h1 {
+        font-size: clamp(0.86rem, 3.7vmin, 1.1rem);
+      }
+    }
+
+    @media (max-width: 380px) {
+      .hud {
+        gap: 5px 8px;
+      }
+
+      .brand h1 {
+        font-size: 0.9rem;
+        letter-spacing: 0.08em;
+      }
+
+      .status {
+        gap: 6px;
+        padding: 6px 10px;
+      }
+
+      .status-line {
+        font-size: 0.63rem;
+      }
+
+      .hint {
+        font-size: 0.5rem;
+      }
+
+      .reset {
+        padding: 6px 10px;
+        font-size: 0.62rem;
+      }
+    }
+
+    @media (max-height: 430px) {
+      .app {
+        gap: 4px;
+      }
+
+      .brand p,
+      .hint {
+        display: none;
+      }
+
+      .status {
+        padding: 5px 10px;
+      }
+
+      .reset {
+        padding: 5px 10px;
+      }
+    }
+
+    @media (max-height: 250px) {
+      .brand h1 {
+        font-size: 0.62rem;
+      }
+
+      .status-line {
+        font-size: 0.6rem;
+      }
+
+      .reset {
+        font-size: 0.6rem;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="hud">
+      <div class="brand">
+        <h1>FOUR IN A ROW</h1>
+        <p>Local two-player</p>
+      </div>
+
+      <div class="status" id="status" role="status" aria-live="polite" data-turn="red" data-over="false">
+        <span class="turn-dot" aria-hidden="true"></span>
+        <span class="status-copy">
+          <span class="status-line" id="status-line">Red to move</span>
+          <span class="hint" id="hint">Tap a column to drop</span>
+        </span>
+      </div>
+
+      <button class="reset" id="reset" type="button" title="Start a new game">
+        <span class="reset-icon" aria-hidden="true">&#8634;</span>
+        <span>Reset</span>
+      </button>
+    </header>
+
+    <main class="stage" id="stage">
+      <div class="board" id="board" role="group" aria-label="Four in a Row board"></div>
+    </main>
+  </div>
+
+  <noscript>
+    <p style="position:fixed;inset:0;display:grid;place-items:center;margin:0;background:#060e1a;color:#edf4ff;font:600 18px system-ui,sans-serif;text-align:center;padding:24px;">
+      Four in a Row needs JavaScript to run.
+    </p>
+  </noscript>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const ROWS = 6;
+      const COLS = 7;
+      const RED = 1;
+      const YELLOW = 2;
+      const PLAYER_NAME = { [RED]: "Red", [YELLOW]: "Yellow" };
+      const PLAYER_CLASS = { [RED]: "red", [YELLOW]: "yellow" };
+      const DIRECTIONS = [[0, 1], [1, 0], [1, 1], [1, -1]];
+
+      const boardEl = document.getElementById("board");
+      const stageEl = document.getElementById("stage");
+      const statusEl = document.getElementById("status");
+      const statusLineEl = document.getElementById("status-line");
+      const hintEl = document.getElementById("hint");
+      const resetEl = document.getElementById("reset");
+
+      const state = {
+        board: Array.from({ length: ROWS }, () => Array(COLS).fill(0)),
+        turn: RED,
+        over: false,
+        winner: 0,
+        draw: false,
+        winKeys: new Set(),
+        portrait: null,
+        cells: new Map(),
+        previewEl: null,
+        laneEls: [],
+        hintTimer: 0,
+        layoutFrame: 0
+      };
+
+      const keyOf = (row, col) => row + "," + col;
+
+      function isPortraitViewport() {
+        return window.innerWidth <= window.innerHeight;
+      }
+
+      function visualSize() {
+        return state.portrait
+          ? { rows: COLS, cols: ROWS }
+          : { rows: ROWS, cols: COLS };
+      }
+
+      function logicalAt(visualRow, visualCol) {
+        if (!state.portrait) {
+          return { row: visualRow, col: visualCol };
+        }
+        // Rotated 90 degrees counter-clockwise: gravity in the logical board
+        // becomes left-to-right motion on screen in portrait.
+        return { row: visualCol, col: COLS - 1 - visualRow };
+      }
+
+      function landingRow(col) {
+        for (let row = ROWS - 1; row >= 0; row -= 1) {
+          if (state.board[row][col] === 0) return row;
+        }
+        return -1;
+      }
+
+      function defaultHint() {
+        if (state.over) {
+          if (state.winner) return "Winning four in gold";
+          return "Board full \u00b7 reset to play";
+        }
+        return state.portrait
+          ? "Tap a row \u00b7 drops right"
+          : "Tap a column to drop";
+      }
+
+      function setText(element, text) {
+        if (element.textContent !== text) element.textContent = text;
+      }
+
+      function setHint(text, isError) {
+        setText(hintEl, text);
+        hintEl.classList.toggle("error", Boolean(isError));
+      }
+
+      function updateStatus() {
+        statusEl.dataset.turn = state.over && !state.winner
+          ? "draw"
+          : PLAYER_CLASS[state.winner || state.turn];
+        statusEl.dataset.over = String(state.over);
+
+        if (state.winner) {
+          setText(statusLineEl, PLAYER_NAME[state.winner] + " wins!");
+        } else if (state.draw) {
+          setText(statusLineEl, "It's a draw");
+        } else {
+          setText(statusLineEl, PLAYER_NAME[state.turn] + " to move");
+        }
+
+        if (!hintEl.classList.contains("error")) {
+          setHint(defaultHint(), false);
+        }
+
+        const winText = state.winner
+          ? " " + PLAYER_NAME[state.winner] + " wins."
+          : state.draw
+            ? " The board is full. It's a draw."
+            : "";
+        boardEl.setAttribute(
+          "aria-label",
+          (state.portrait
+            ? "Four in a Row board, seven rows by six columns. Discs drop from the left."
+            : "Four in a Row board, seven columns by six rows. Discs drop from above.") +
+            winText
+        );
+      }
+
+      function cellLabel(cell) {
+        const row = Number(cell.dataset.row);
+        const col = Number(cell.dataset.col);
+        const visualRow = Number(cell.dataset.vr);
+        const visualCol = Number(cell.dataset.vc);
+        const value = state.board[row][col];
+        const piece = value === 0
+          ? "empty"
+          : (PLAYER_NAME[value] + " disc").toLowerCase();
+        const winning = state.winKeys.has(keyOf(row, col)) ? ", winning four" : "";
+
+        if (state.over) {
+          return state.portrait
+            ? "Row " + (visualRow + 1) + ", column " + (visualCol + 1) + ", " + piece + winning + "."
+            : "Column " + (visualCol + 1) + ", row " + (visualRow + 1) + ", " + piece + winning + ".";
+        }
+
+        return state.portrait
+          ? "Row " + (visualRow + 1) + ", column " + (visualCol + 1) + ", " + piece + winning +
+            ". Drop " + PLAYER_NAME[state.turn].toLowerCase() + " in row " + (visualRow + 1) + "."
+          : "Column " + (visualCol + 1) + ", row " + (visualRow + 1) + ", " + piece + winning +
+            ". Drop " + PLAYER_NAME[state.turn].toLowerCase() + " in column " + (visualCol + 1) + ".";
+      }
+
+      function syncCells() {
+        for (const cell of state.cells.values()) {
+          const row = Number(cell.dataset.row);
+          const col = Number(cell.dataset.col);
+          const value = state.board[row][col];
+          cell.classList.toggle("red", value === RED);
+          cell.classList.toggle("yellow", value === YELLOW);
+          cell.classList.toggle("win", state.winKeys.has(keyOf(row, col)));
+          cell.setAttribute("aria-label", cellLabel(cell));
+          cell.setAttribute("aria-disabled", String(state.over));
+        }
+
+        boardEl.dataset.over = String(state.over);
+        if (state.winner) {
+          boardEl.dataset.winner = PLAYER_CLASS[state.winner];
+        } else {
+          delete boardEl.dataset.winner;
+        }
+      }
+
+      function clearPreview() {
+        if (state.previewEl) {
+          state.previewEl.classList.remove("preview");
+          delete state.previewEl.dataset.preview;
+          state.previewEl = null;
+        }
+        for (const laneCell of state.laneEls) {
+          laneCell.classList.remove("lane");
+        }
+        state.laneEls = [];
+      }
+
+      function showPreview(cell) {
+        if (state.over) return;
+        const col = Number(cell.dataset.col);
+        const row = landingRow(col);
+        clearPreview();
+
+        state.laneEls = Array.from(state.cells.values()).filter(
+          (candidate) => Number(candidate.dataset.col) === col
+        );
+        for (const laneCell of state.laneEls) {
+          laneCell.classList.add("lane");
+        }
+
+        if (row < 0) return;
+
+        const target = state.cells.get(keyOf(row, col));
+        if (!target) return;
+        target.classList.add("preview");
+        target.dataset.preview = PLAYER_CLASS[state.turn];
+        state.previewEl = target;
+      }
+
+      function makeCell(row, col, visualRow, visualCol) {
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = "cell";
+        cell.dataset.row = String(row);
+        cell.dataset.col = String(col);
+        cell.dataset.vr = String(visualRow);
+        cell.dataset.vc = String(visualCol);
+
+        const disc = document.createElement("span");
+        disc.className = "disc";
+        disc.setAttribute("aria-hidden", "true");
+        cell.appendChild(disc);
+        return cell;
+      }
+
+      function buildBoard() {
+        const focused = document.activeElement && document.activeElement.closest
+          ? document.activeElement.closest(".cell")
+          : null;
+        const focusedKey = focused
+          ? keyOf(Number(focused.dataset.row), Number(focused.dataset.col))
+          : null;
+
+        const size = visualSize();
+        const fragment = document.createDocumentFragment();
+        state.cells.clear();
+        clearPreview();
+
+        for (let visualRow = 0; visualRow < size.rows; visualRow += 1) {
+          for (let visualCol = 0; visualCol < size.cols; visualCol += 1) {
+            const logical = logicalAt(visualRow, visualCol);
+            const cell = makeCell(logical.row, logical.col, visualRow, visualCol);
+            state.cells.set(keyOf(logical.row, logical.col), cell);
+            fragment.appendChild(cell);
+          }
+        }
+
+        boardEl.replaceChildren(fragment);
+        boardEl.dataset.orientation = state.portrait ? "portrait" : "landscape";
+        boardEl.dataset.rows = String(size.rows);
+        boardEl.dataset.cols = String(size.cols);
+        document.documentElement.dataset.orientation = state.portrait ? "portrait" : "landscape";
+        syncCells();
+
+        if (focusedKey && state.cells.has(focusedKey)) {
+          state.cells.get(focusedKey).focus({ preventScroll: true });
+        }
+      }
+
+      function sizeBoard() {
+        const size = visualSize();
+        const rect = stageEl.getBoundingClientRect();
+        const maxWidth = rect.width;
+        const maxHeight = rect.height;
+        if (maxWidth < 1 || maxHeight < 1) return;
+
+        const shortest = Math.min(maxWidth, maxHeight);
+        const padding = Math.max(2, Math.min(24, Math.floor(shortest * 0.027)));
+        const gap = Math.max(1, Math.min(12, Math.floor(shortest * 0.011)));
+        const safeWidth = Math.max(1, maxWidth - 2);
+        const safeHeight = Math.max(1, maxHeight - 2);
+        const widthForCells = safeWidth - padding * 2 - (size.cols - 1) * gap;
+        const heightForCells = safeHeight - padding * 2 - (size.rows - 1) * gap;
+        const cell = Math.max(2, Math.floor(Math.min(
+          widthForCells / size.cols,
+          heightForCells / size.rows
+        )));
+
+        const width = size.cols * cell + (size.cols - 1) * gap + padding * 2;
+        const height = size.rows * cell + (size.rows - 1) * gap + padding * 2;
+
+        boardEl.style.width = width + "px";
+        boardEl.style.height = height + "px";
+        boardEl.style.padding = padding + "px";
+        boardEl.style.gap = gap + "px";
+        boardEl.style.gridTemplateColumns = "repeat(" + size.cols + ", " + cell + "px)";
+        boardEl.style.gridTemplateRows = "repeat(" + size.rows + ", " + cell + "px)";
+        boardEl.style.setProperty("--cell", cell + "px");
+        boardEl.style.setProperty("--pad", padding + "px");
+        boardEl.style.setProperty("--gap", gap + "px");
+      }
+
+      function relayout() {
+        state.layoutFrame = 0;
+        const nextPortrait = isPortraitViewport();
+
+        if (nextPortrait !== state.portrait) {
+          window.clearTimeout(state.hintTimer);
+          hintEl.classList.remove("error");
+          state.portrait = nextPortrait;
+          buildBoard();
+        }
+
+        sizeBoard();
+        clearPreview();
+        updateStatus();
+      }
+
+      function requestLayout() {
+        if (state.layoutFrame) return;
+        state.layoutFrame = window.requestAnimationFrame(relayout);
+      }
+
+      function findWinningFour(row, col, player) {
+        for (const [dr, dc] of DIRECTIONS) {
+          const before = [];
+          let r = row - dr;
+          let c = col - dc;
+          while (r >= 0 && r < ROWS && c >= 0 && c < COLS && state.board[r][c] === player) {
+            before.unshift([r, c]);
+            r -= dr;
+            c -= dc;
+          }
+
+          const after = [];
+          r = row + dr;
+          c = col + dc;
+          while (r >= 0 && r < ROWS && c >= 0 && c < COLS && state.board[r][c] === player) {
+            after.push([r, c]);
+            r += dr;
+            c += dc;
+          }
+
+          const line = before.concat([[row, col]], after);
+          if (line.length >= 4) {
+            const playedIndex = before.length;
+            const start = Math.max(0, Math.min(playedIndex - 3, line.length - 4));
+            return line.slice(start, start + 4).map(([winRow, winCol]) => ({
+              row: winRow,
+              col: winCol
+            }));
+          }
+        }
+        return null;
+      }
+
+      function showFullLane() {
+        window.clearTimeout(state.hintTimer);
+        setHint(
+          state.portrait
+            ? "Row full \u00b7 try another"
+            : "Column full \u00b7 try another",
+          true
+        );
+        state.hintTimer = window.setTimeout(() => {
+          if (!state.over) setHint(defaultHint(), false);
+          else updateStatus();
+        }, 1600);
+      }
+
+      function drop(col) {
+        if (state.over) return;
+        const row = landingRow(col);
+        if (row < 0) {
+          showFullLane();
+          return;
+        }
+
+        window.clearTimeout(state.hintTimer);
+        hintEl.classList.remove("error");
+        state.board[row][col] = state.turn;
+
+        const winningFour = findWinningFour(row, col, state.turn);
+        if (winningFour) {
+          state.over = true;
+          state.winner = state.turn;
+          state.winKeys = new Set(winningFour.map(({ row: winRow, col: winCol }) => keyOf(winRow, winCol)));
+        } else if (state.board.every((boardRow) => boardRow.every((value) => value !== 0))) {
+          state.over = true;
+          state.draw = true;
+        } else {
+          state.turn = state.turn === RED ? YELLOW : RED;
+        }
+
+        clearPreview();
+        syncCells();
+        updateStatus();
+      }
+
+      function resetGame() {
+        window.clearTimeout(state.hintTimer);
+        hintEl.classList.remove("error");
+        clearPreview();
+        state.board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+        state.turn = RED;
+        state.over = false;
+        state.winner = 0;
+        state.draw = false;
+        state.winKeys = new Set();
+        syncCells();
+        updateStatus();
+      }
+
+      boardEl.addEventListener("click", (event) => {
+        const cell = event.target.closest(".cell");
+        if (!cell || !boardEl.contains(cell) || state.over) return;
+        drop(Number(cell.dataset.col));
+      });
+
+      boardEl.addEventListener("pointerover", (event) => {
+        const cell = event.target.closest(".cell");
+        if (cell && boardEl.contains(cell)) showPreview(cell);
+      });
+
+      boardEl.addEventListener("pointerout", (event) => {
+        const from = event.target.closest(".cell");
+        if (!from) return;
+        const to = event.relatedTarget && event.relatedTarget.closest
+          ? event.relatedTarget.closest(".cell")
+          : null;
+        if (!to) clearPreview();
+      });
+
+      boardEl.addEventListener("pointerleave", clearPreview);
+
+      boardEl.addEventListener("focusin", (event) => {
+        const cell = event.target.closest(".cell");
+        if (cell) showPreview(cell);
+      });
+
+      boardEl.addEventListener("focusout", (event) => {
+        if (!boardEl.contains(event.relatedTarget)) clearPreview();
+      });
+
+      boardEl.addEventListener("keydown", (event) => {
+        const arrows = {
+          ArrowUp: [-1, 0],
+          ArrowDown: [1, 0],
+          ArrowLeft: [0, -1],
+          ArrowRight: [0, 1]
+        };
+        if (!arrows[event.key]) return;
+
+        const current = document.activeElement && document.activeElement.closest
+          ? document.activeElement.closest(".cell")
+          : null;
+        if (!current) return;
+
+        event.preventDefault();
+        const size = visualSize();
+        const row = Number(current.dataset.vr) + arrows[event.key][0];
+        const col = Number(current.dataset.vc) + arrows[event.key][1];
+        if (row < 0 || row >= size.rows || col < 0 || col >= size.cols) return;
+
+        const next = Array.from(state.cells.values()).find(
+          (cell) => Number(cell.dataset.vr) === row && Number(cell.dataset.vc) === col
+        );
+        if (next) next.focus({ preventScroll: true });
+      });
+
+      resetEl.addEventListener("click", resetGame);
+
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(requestLayout).observe(stageEl);
+      }
+      window.addEventListener("resize", requestLayout, { passive: true });
+      window.addEventListener("orientationchange", requestLayout, { passive: true });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", requestLayout, { passive: true });
+      }
+
+      requestLayout();
+    })();
+  </script>
+</body>
+</html>
